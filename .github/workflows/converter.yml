@@ -150,9 +150,13 @@ jobs:
 
   templates:
     needs: [platforms, icons, shell-linux, shell-macos, shell-windows]
-    # Skipped shells (systems that are off) do not hold the templates back.
-    if: ${{ !cancelled() && !failure() }}
+    # Neither skipped shells (systems that are off) nor failed ones (a macOS
+    # runner, say) hold the templates back: those of the shells there are
+    # made, the others are missing, and the site offers those systems as off.
+    if: ${{ !cancelled() && needs.platforms.result == 'success' }}
     runs-on: ubuntu-22.04
+    outputs:
+      made: ${{ steps.make.outputs.made }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -160,24 +164,29 @@ jobs:
         with:
           path: build/shells
       - name: shell templates
+        id: make
         run: |
           cargo build --release --manifest-path recomp/Cargo.toml -p rc-cli
           mkdir -p build/templates
           on() { jq -e ".$1" platforms.json > /dev/null; }
-          # Each game's template per system: <Stem>-<system>.zip.
+          # Each game's template per system: <Stem>-<system>.zip, for each
+          # shell there is (a failed shell job uploaded none).
+          t() {
+            local system=$1 shell=$2
+            if [ -e "$shell" ]; then
+              recomp/target/release/recomp template --game "$g" --system "$system" --shell "$shell" \
+                --out "build/templates/$GAME_STEM-$system.zip"
+            else
+              echo "::warning::no $system shell of $GAME_NAME (its job failed): no template"
+            fi
+          }
           for g in sacked crazyschool; do
             . tools/game-info "$g"
-            t() { recomp/target/release/recomp template --game "$g" --system "$@"; }
-            if on linux; then
-              t linux --shell "build/shells/shell-linux/$GAME_STEM.AppImage" --out "build/templates/$GAME_STEM-linux.zip"
-            fi
-            if on macos; then
-              t macos --shell "build/shells/shell-macos/$GAME_STEM" --out "build/templates/$GAME_STEM-macos.zip"
-            fi
-            if on windows; then
-              t windows --shell "build/shells/shell-windows/$GAME_STEM.exe" --out "build/templates/$GAME_STEM-windows.zip"
-            fi
+            if on linux; then t linux "build/shells/shell-linux/$GAME_STEM.AppImage"; fi
+            if on macos; then t macos "build/shells/shell-macos/$GAME_STEM"; fi
+            if on windows; then t windows "build/shells/shell-windows/$GAME_STEM.exe"; fi
           done
+          echo "made=$(find build/templates -name '*.zip' | wc -l)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: templates
@@ -235,6 +244,9 @@ jobs:
     # (release-upload.yml puts them there):
     # SackedRecomp-converter-<system>-<arch>.zip (Windows) or .tar.gz.
     needs: [platforms, templates, recomp]
+    # Only when every job before it worked, the shells further up included
+    # (failure() counts them): a converter is not packed without one of its
+    # templates, and release-upload.yml takes only a run that succeeded.
     if: ${{ !cancelled() && !failure() && needs.platforms.outputs.hosts != '[]' }}
     runs-on: ubuntu-22.04
     steps:
@@ -280,8 +292,12 @@ jobs:
 
   site:
     needs: [platforms, templates, shell-web]
-    # A skipped web shell (the web off) does not hold the site back.
-    if: ${{ !cancelled() && !failure() }}
+    # Built and published even when some shells failed (a macOS runner, say):
+    # tools/build-web turns the systems without a template off in the site's
+    # platforms.json, and the browser off without the web shell, so the page
+    # offers them as off. Re-running the failed jobs runs the templates, this
+    # job and the deployment again, with what they make then.
+    if: ${{ !cancelled() && needs.templates.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -290,11 +306,13 @@ jobs:
           targets: wasm32-unknown-unknown
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - uses: actions/download-artifact@v4
+        # (No artifact when every shell failed.)
+        if: needs.templates.outputs.made != '0'
         with:
           name: templates
           path: build/templates
       - uses: actions/download-artifact@v4
-        if: fromJSON(needs.platforms.outputs.on).web
+        if: needs.shell-web.result == 'success'
         with:
           name: shell-web
           path: build/shells/shell-web

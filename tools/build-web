@@ -7,9 +7,11 @@
 #
 # TEMPLATE_DIR holds each game's templates, <Stem>-<system>.zip for
 # windows, linux and macos (made by `recomp template`); those
-# present are copied. WEB_SHELL_DIR holds the web shells
-# (tools/build-web-shell: sacked.js, crazyschool.js) for playing in the browser; it
-# goes to player/.
+# present are copied, and a system that lacks a game's template (its job
+# failed in CI) is off in the site's platforms.json. WEB_SHELL_DIR holds the
+# web shells (tools/build-web-shell: sacked.js, crazyschool.js) for playing in
+# the browser; it goes to player/, and the browser is off when it is given
+# but missing.
 # Systems that platforms.json has off get neither; the file goes to the
 # site too, and the page offers them as off.
 # Needs the wasm32-unknown-unknown target and wasm-bindgen 0.2.130.
@@ -30,17 +32,42 @@ cp -r web/flags "$site/flags"
 sed -i "s/@VERSION@/$(tools/version)/" "$site/index.html"
 cp platforms.json "$site/platforms.json"
 on() { python3 -c 'import json, sys; sys.exit(0 if json.load(open("platforms.json")).get(sys.argv[1], True) else 1)' "$1"; }
+# What is on in platforms.json but missing here (a job that failed in CI) is off on this site:
+# the page offers it as off, the rest is published all the same.
+off=()
 if [ -n "$templates" ]; then
-    for stem in Sacked CrazySchool; do
-        for s in windows linux macos; do
-            if on "$s" && [ -f "$templates/$stem-$s.zip" ]; then
-                cp "$templates/$stem-$s.zip" "$site/templates/"
-            fi
+    for s in windows linux macos; do
+        on "$s" || continue
+        lacking=()
+        for stem in Sacked CrazySchool; do
+            [ -f "$templates/$stem-$s.zip" ] || lacking+=("$stem-$s.zip")
         done
+        if [ ${#lacking[@]} -eq 0 ]; then
+            cp "$templates/Sacked-$s.zip" "$templates/CrazySchool-$s.zip" "$site/templates/"
+        else
+            echo "build-web: no ${lacking[*]} in $templates: $s is off on this site" >&2
+            off+=("$s")
+        fi
     done
 fi
-if [ -n "$web_shell" ] && on web && [ -d "$web_shell" ]; then
-    mkdir -p "$site/player"
-    cp -r "$web_shell"/. "$site/player/"
+if [ -n "$web_shell" ] && on web; then
+    if [ -d "$web_shell" ]; then
+        mkdir -p "$site/player"
+        cp -r "$web_shell"/. "$site/player/"
+    else
+        echo "build-web: no web shell in $web_shell: the browser is off on this site" >&2
+        off+=(web)
+    fi
+fi
+if [ ${#off[@]} -gt 0 ]; then
+    python3 - "$site/platforms.json" "${off[@]}" <<'PY'
+import json, sys
+path, off = sys.argv[1], sys.argv[2:]
+on = json.load(open(path))
+on.update({s: False for s in off})
+with open(path, "w") as f:
+    json.dump(on, f, indent=2)
+    f.write("\n")
+PY
 fi
 echo "build-web: $site ($(du -sh "$site" | cut -f1))"
