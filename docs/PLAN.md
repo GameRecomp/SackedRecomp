@@ -253,6 +253,9 @@ replacing `vorbisfile` with a native decoder keeps the code faithful and avoids 
       9 seconds (6802 functions as WebAssembly, the files into the browser's storage), the German Crazy School
       in 8 seconds (2615 functions), and the player runs both to their main menus
 - [x] Windows: `tools/check-windows` (MinGW, the runtime tests under Wine) passes
+- [x] Browser page: a note on downloading from archive.org (abandonware, still under copyright, the user's own
+      risk) to accept before the flags; the page and the player in German, English, Hungarian, Polish, Dutch and
+      Russian (`web/i18n.js`, the browser's language or `?lang=`)
 - [ ] Windows packages and the CI workflows on GitHub (nothing pushed yet)
 - [ ] All three start and reach a level
 
@@ -310,3 +313,6 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-11-22 | `MSVCRT.dll` and `MSVCP60.dll` are HLE (system DLLs, not shipped); `stlport_vc645.dll` and the Vorbis DLLs are lifted. |
 | 2026-11-22 | Crazy School leads from M4 (static CRT), Sacked follows once `hle/msvcrt` and the C++ EH work. |
 | 2026-11-22 | M0: the shared code copied from HoMM4Recomp at `df5671d`; Android parts and Heroes IV's game directory not taken over; the shared crates and platform code keep their Android paths unchanged (general code). |
+| 2026-12-11 | **The site published even when a shell failed** (a macOS runner may fail): in `converter.yml` the templates are made from the shells that are there, the site and its deployment run unless cancelled (the templates job must have worked), and `tools/build-web` turns a system off in the site's `platforms.json` when a game's template for it is missing, the browser when the web shell is; re-running the failed jobs publishes again with them. The converter downloads are packed only when every job before them worked, so none lacks a template. |
+| 2026-12-11 | **Downloading from archive.org accepted first**: a red note in the language section (both games abandonware, still under copyright, copies put there by others, the local law decides, the user's own risk); the flags only once it is accepted, on every visit, nothing kept. A copy of one's own needs no acceptance. |
+| 2026-12-11 | **The page and the player in the six languages of Sacked's releases** (de, en, hu, pl, nl, ru; Crazy School's three are among them): the browser's language, English otherwise, `?lang=` to choose; the converter's and the downloads' own error messages stay in English. |
