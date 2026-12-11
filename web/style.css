@@ -140,7 +140,10 @@ body.player { background: #000; color: #e8ecee; color-scheme: dark; overflow: hi
   margin-bottom: -2px;
 }
 
-/* The languages, as flags */
+/* The languages, as flags, once the note on downloading from archive.org is accepted */
+.risk { display: flex; gap: 12px; align-items: center; background: #b3261e; color: #fff; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.85rem; }
+.risk p { margin: 0; flex: 1; }
+.risk button { background: #fff; color: #b3261e; border-color: #fff; font-weight: 600; white-space: nowrap; }
 .languages {
   display: flex;
   flex-wrap: wrap;

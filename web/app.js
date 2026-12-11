@@ -151,9 +151,20 @@ function hex(buf) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/* Downloading from archive.org is the user's own risk: the language buttons only once the note
+ * above them is accepted, on every visit (nothing is kept), for both games. Copies of one's own
+ * can be chosen without it. */
+let accepted = false;
+
+function acceptRisk() {
+  accepted = true;
+  $('risk').hidden = true;
+  $('languages').hidden = false;
+}
+
 /* Download the release of `lang`, check it, and convert it. */
 async function fetchRelease(lang) {
-  if (running || downloading) return;
+  if (running || downloading || !accepted) return;
   const note = $('download-note');
   $('error').hidden = true;
   $('result').hidden = true;
@@ -518,6 +529,7 @@ const guessed = document.querySelector(`input[name=system][value=${guessSystem()
 guessed.checked = true;
 for (const r of document.querySelectorAll('input[name=system]')) r.addEventListener('change', updateNote);
 $('remove').addEventListener('click', removeStored);
+$('accept-risk').addEventListener('click', acceptRisk);
 $('reconvert').addEventListener('click', () => { reconvert = true; updateView(); });
 if (!browserCanPlay()) {
   offAlways.set('web', 'needs a browser with WebAssembly stack switching (JSPI), such as a current Chrome, Edge or Firefox');
