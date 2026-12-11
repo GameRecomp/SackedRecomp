@@ -14,7 +14,7 @@ export const GAMES = {
     name: 'Sacked',
     full: 'Sacked: Your Last Day (Gefeuert! – Dein letzter Tag)',
     stem: 'Sacked',
-    size: 'about 250 MiB',
+    size: '250 MiB',
     web: 'sacked',
     icon: 'sacked.svg',
     languages: [
@@ -43,7 +43,7 @@ export const GAMES = {
     name: 'Crazy School',
     full: 'Crazy School – Schulverweis!',
     stem: 'CrazySchool',
-    size: 'about 240 MiB',
+    size: '240 MiB',
     web: 'crazyschool',
     icon: 'crazyschool.svg',
     languages: [

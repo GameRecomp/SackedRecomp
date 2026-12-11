@@ -14,8 +14,10 @@
 // is converted from the installer only once.
 import init, { code_version, convert, convert_web, plan_web, recompile_web, version } from './rc_web.js';
 import { GAMES } from './games.js';
+// In the page's language: the page passes it on (worker.js?lang=…).
+import { t } from './i18n.js';
 
-let NO_ROOM = 'the browser has no room left for the game';
+let NO_ROOM = t('no_room');
 
 /* Replace the file `name` in `dir` with `bytes`. */
 async function writeFile(dir, name, bytes) {
@@ -42,7 +44,7 @@ async function stored(game) {
 
 async function updateCode(game, progress) {
   const s = await stored(game);
-  if (!s) throw new Error('the game is not stored in this browser');
+  if (!s) throw new Error(t('not_stored'));
   const { top, info } = s;
   if (info.codeVersion === code_version()) return { updated: false };
   // The executable and DLLs, which is all the code is made from.
@@ -77,7 +79,7 @@ async function dirFor(cache, top, path) {
 function checkGame(plan, game) {
   if (game && plan.id !== game) {
     const chosen = GAMES[game] ? GAMES[game].name : game;
-    throw new Error(`this is ${plan.title}, not ${chosen}: choose its tab above`);
+    throw new Error(t('wrong_game', { title: plan.title, chosen }));
   }
 }
 
@@ -173,7 +175,7 @@ async function convertForBrowser(file, read, slice, sliceRead, progress, game) {
 
 self.onmessage = async (event) => {
   const { file, slice, template, mode, game } = event.data;
-  if (GAMES[game]) NO_ROOM = `the browser has no room left for the game (${GAMES[game].size} is needed)`;
+  if (GAMES[game]) NO_ROOM = t('no_room_size', { size: t('about', { size: GAMES[game].size }) });
   try {
     await init();
     const reader = new FileReaderSync();

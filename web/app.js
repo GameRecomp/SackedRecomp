@@ -6,17 +6,21 @@
 // instead, and play.html runs it.
 
 import { GAMES, gameOf, showIcon } from './games.js';
+import { LANG, summary as localSummary, t, translatePage } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
+
+// The page in the browser's language (before the systems' notes are read from it, below).
+translatePage();
 
 /* The game chosen by the tabs (and kept in the address: ?game=sacked). */
 let game = gameOf(window.location);
 
 const STAGES = [
-  { id: 'identify', label: 'Reading the installer', weight: 2 },
-  { id: 'lift', label: 'Translating the game code', weight: 4 },
-  { id: 'compile', label: 'Compiling to native code', web: 'Compiling to WebAssembly', weight: 14 },
-  { id: 'package', label: 'Packing the game files', web: 'Storing the game files in this browser', weight: 80 },
+  { id: 'identify', label: t('stage_identify'), weight: 2 },
+  { id: 'lift', label: t('stage_lift'), weight: 4 },
+  { id: 'compile', label: t('stage_compile'), web: t('stage_compile_web'), weight: 14 },
+  { id: 'package', label: t('stage_package'), web: t('stage_package_web'), weight: 80 },
 ];
 let webMode = false;
 
@@ -25,19 +29,10 @@ function systems() {
   const g = game;
   const app = g.stem;
   return {
-    windows: { label: 'Windows', after: `Unzip it and start ${app}.exe in the ${app} folder.` },
-    linux: { label: 'Linux', after: `Unzip it and start ${app}.AppImage in the ${app} folder.` },
-    macos: {
-      label: 'macOS',
-      after: `Unzip it and open ${app}.app. It is not signed: the first time, right-click it and choose Open, `
-        + 'or allow it under System Settings → Privacy & Security.',
-    },
-    web: {
-      label: 'Browser',
-      web: true,
-      after: 'The game is stored in this browser, for this site only. Play it now, or come back to this page '
-        + 'any time. Saved games and settings are kept in the browser too.',
-    },
+    windows: { label: 'Windows', after: t('after_windows', { app }) },
+    linux: { label: 'Linux', after: t('after_linux', { app }) },
+    macos: { label: 'macOS', after: t('after_macos', { app }) },
+    web: { label: 'Browser', web: true, after: t('after_web') },
   };
 }
 
@@ -80,10 +75,9 @@ function updateView() {
   $('step-convert').hidden = player;
   document.body.classList.toggle('playing', player);
   if (storedInfo) {
-    const when = new Date(storedInfo.converted).toLocaleDateString();
-    $('stored-title').textContent = storedInfo.title;
-    $('stored-info').textContent = `${storedInfo.release}, converted on ${when}. `
-      + 'Saved games and settings are kept in this browser.';
+    const when = new Date(storedInfo.converted).toLocaleDateString(LANG);
+    $('stored-head').textContent = t('stored_head', { title: storedInfo.title });
+    $('stored-info').textContent = t('stored_info', { release: storedInfo.release, when });
   }
 }
 
@@ -93,12 +87,12 @@ async function showStored() {
 }
 
 async function removeStored() {
-  if (!window.confirm('Remove the game from this browser? Saved games and settings are kept.')) return;
+  if (!window.confirm(t('confirm_remove'))) return;
   try {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry(game.id, { recursive: true });
   } catch (err) {
-    showError(`Cannot remove it: ${err}`);
+    showError(t('cannot_remove_it', { err }));
   }
   reconvert = false;
   showStored();
@@ -106,9 +100,8 @@ async function removeStored() {
 
 function updateNote() {
   const web = document.querySelector('input[name=system]:checked')?.value === 'web';
-  $('convert-note').textContent = web
-    ? `The game (${game.size}) is stored in this browser. Converting takes a few minutes.`
-    : `The result is a zip of ${game.size} with the game in it. You choose where it is saved.`;
+  const size = t('about', { size: game.size });
+  $('convert-note').textContent = web ? t('note_web_convert', { size }) : t('note_zip', { size });
   updateView();
 }
 
@@ -136,8 +129,8 @@ function setFiles(list) {
   // A .cue only lists a CD image's tracks; the image (.bin) is read by itself.
   file = all.find((f) => f !== slice && !/\.cue$/i.test(f.name)) || null;
   const names = [file, slice].filter(Boolean).map((f) => `${f.name} (${mib(f.size)})`);
-  let note = names.length ? names.join(' + ') : 'No file chosen';
-  if (file && needSlice && !slice) note += ' — choose its .bin file too (both at once)';
+  let note = names.length ? names.join(' + ') : t('no_file');
+  if (file && needSlice && !slice) note += t('choose_bin');
   $('file-name').textContent = note;
   $('start').disabled = !file || (needSlice && !slice);
 }
@@ -172,7 +165,7 @@ async function fetchRelease(lang) {
   downloading = new AbortController();
   const forGame = game;
   try {
-    note.textContent = `${lang.title}: connecting to archive.org…`;
+    note.textContent = t('connecting', { title: lang.title });
     const r = await fetch(lang.url, { signal: downloading.signal });
     if (!r.ok || !r.body) throw new Error(`archive.org answered ${r.status}`);
     const reader = r.body.getReader();
@@ -186,10 +179,10 @@ async function fetchRelease(lang) {
       got += value.length;
       const rate = got / Math.max(1, performance.now() - t0);
       const left = rate > 0 ? (lang.size - got) / rate : 0;
-      note.textContent = `${lang.title}: ${mib(got)} of ${mib(lang.size)} downloaded · about ${clock(left)} left`;
+      note.textContent = t('downloading', { title: lang.title, got: mib(got), total: mib(lang.size), left: clock(left) });
     }
     if (got !== lang.size) throw new Error(`the download has ${got} bytes, not ${lang.size}`);
-    note.textContent = `${lang.title}: checking the download…`;
+    note.textContent = t('checking', { title: lang.title });
     const blob = new Blob(parts);
     const sum = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
     if (sum !== lang.sha256) throw new Error('the download is not the archived file (its SHA-256 differs)');
@@ -198,14 +191,13 @@ async function fetchRelease(lang) {
     // Converting for the browser starts at once. A zip asks where to save it, which a browser
     // allows only right after a click (not minutes later, at the end of a download).
     const web = document.querySelector('input[name=system]:checked')?.value === 'web';
-    note.textContent = `${lang.title}: downloaded and checked (${mib(lang.size)}).`
-      + (web ? '' : ' Press Convert to make the zip.');
+    note.textContent = t('downloaded', { title: lang.title, size: mib(lang.size) })
+      + (web ? '' : t('press_convert'));
     if (web) start();
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     note.textContent = '';
-    showError(`Cannot download ${lang.title}: ${err.message || err}. You can download it yourself from `
-      + `${lang.url} and choose it below.`);
+    showError(t('cannot_download', { title: lang.title, err: err.message || err, url: lang.url }));
   } finally {
     downloading = null;
     for (const b of document.querySelectorAll('#languages button')) b.disabled = running;
@@ -220,7 +212,7 @@ function showLanguages() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'language';
-    b.title = `${lang.title} (${lang.label}), ${mib(lang.size)} from archive.org`;
+    b.title = t('language_button', { title: lang.title, label: lang.label, size: mib(lang.size) });
     const img = document.createElement('img');
     img.src = `flags/${lang.flag || lang.code}.svg`;
     img.alt = '';
@@ -256,7 +248,7 @@ async function openOutput(name, type) {
   if (window.showSaveFilePicker) {
     const handle = await window.showSaveFilePicker({
       suggestedName: name,
-      types: [type || { description: 'Zip archive', accept: { 'application/zip': ['.zip'] } }],
+      types: [type || { description: t('zip_archive'), accept: { 'application/zip': ['.zip'] } }],
     });
     const stream = await handle.createWritable();
     let chain = Promise.resolve();
@@ -303,7 +295,7 @@ async function start() {
       out = await openOutput(outName, sys.type);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
-      showError(`Cannot write the file: ${err}`);
+      showError(t('cannot_write', { err }));
       return;
     }
   }
@@ -320,7 +312,7 @@ async function start() {
   if (!webMode) {
     try {
       const r = await fetch(`templates/${forGame.stem}-${system}.zip`);
-      if (!r.ok) throw new Error(`the ${sys.label} build of ${forGame.name} is not available on this site (${r.status})`);
+      if (!r.ok) throw new Error(t('no_template', { system: sys.label, name: forGame.name, status: r.status }));
       template = await r.arrayBuffer();
     } catch (err) {
       await out.abort();
@@ -329,7 +321,8 @@ async function start() {
     }
   }
 
-  const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  // The worker's own messages in the page's language too.
+  const worker = new Worker(new URL(`./worker.js?lang=${LANG}`, import.meta.url), { type: 'module' });
   let current = null;
   let packTotal = 0;
   let packStart = 0;
@@ -364,13 +357,13 @@ async function start() {
       overall(m.stage, frac);
       const detail = $(`stage-${m.stage}`)?.querySelector('.detail');
       if (detail) {
-        if (m.stage === 'compile') detail.textContent = `${m.done} of ${m.total} functions`;
+        if (m.stage === 'compile') detail.textContent = t('functions_of', { done: m.done, total: m.total });
         else if (m.stage === 'package') {
           packTotal = m.total;
           if (!packStart) packStart = performance.now();
           const rate = m.done / Math.max(1, performance.now() - packStart);
           const left = rate > 0 ? (m.total - m.done) / rate : 0;
-          detail.textContent = `${mib(m.done)} of ${mib(m.total)} · about ${clock(left)} left`;
+          detail.textContent = t('pack_of', { done: mib(m.done), total: mib(m.total), left: clock(left) });
         }
       }
     } else if (m.type === 'data') {
@@ -392,7 +385,7 @@ async function start() {
   worker.onerror = async (e) => {
     worker.terminate();
     await out.abort();
-    finish(false, e.message || 'the converter stopped');
+    finish(false, e.message || t('converter_stopped'));
   };
   if (webMode) worker.postMessage({ file, slice, mode: 'web', game: forGame.id });
   else worker.postMessage({ file, slice, template, game: forGame.id }, [template]);
@@ -406,7 +399,7 @@ async function start() {
       showError(text);
       return;
     }
-    $('result-summary').textContent = text;
+    $('result-summary').textContent = localSummary(text);
     $('result-after').textContent = sys.after;
     $('play').hidden = !webMode;
     $('result-warn').hidden = webMode;
@@ -474,7 +467,7 @@ const playerChecked = new Map();
 function checkPlayer(g) {
   if (!playerChecked.has(g.id)) {
     playerChecked.set(g.id, fetch(`player/${g.web}.js`, { method: 'HEAD' })
-      .then((r) => { if (!r.ok) offForGame.get(g.id).set('web', 'not available on this site yet'); })
+      .then((r) => { if (!r.ok) offForGame.get(g.id).set('web', t('not_yet')); })
       .catch(() => {}));
   }
   return playerChecked.get(g.id);
@@ -482,7 +475,7 @@ function checkPlayer(g) {
 
 /* The page for the chosen game: its texts, tab, address and stored copy. */
 function showGame() {
-  document.title = `${game.name} Converter`;
+  document.title = t('converter_title', { name: game.name });
   showIcon(game);
   $('game-name').textContent = game.full || game.name;
   $('download-note').textContent = '';
@@ -532,7 +525,7 @@ $('remove').addEventListener('click', removeStored);
 $('accept-risk').addEventListener('click', acceptRisk);
 $('reconvert').addEventListener('click', () => { reconvert = true; updateView(); });
 if (!browserCanPlay()) {
-  offAlways.set('web', 'needs a browser with WebAssembly stack switching (JSPI), such as a current Chrome, Edge or Firefox');
+  offAlways.set('web', t('needs_jspi'));
 }
 // The systems this site is built for (platforms.json, the same file CI
 // reads); a site without it offers all of them.
@@ -541,7 +534,7 @@ fetch('platforms.json', { cache: 'no-cache' })
   .catch(() => ({}))
   .then((on) => {
     for (const system of ['windows', 'linux', 'macos', 'web']) {
-      if (on[system] === false) offAlways.set(system, 'disabled on this site for now');
+      if (on[system] === false) offAlways.set(system, t('off_site'));
     }
     showGame();
   });

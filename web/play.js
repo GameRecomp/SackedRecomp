@@ -18,6 +18,10 @@
 // starts: a site built without it says so instead of failing to load the
 // page.
 import { gameOf, showIcon } from './games.js';
+import { LANG, t, translatePage } from './i18n.js';
+
+// The page in the browser's language.
+translatePage();
 
 const GAME = gameOf(window.location);
 let createGame = null;
@@ -56,7 +60,7 @@ function describe(e) {
 
 function fail(text) {
   $('overlay').hidden = false;
-  $('status').textContent = 'The game stopped.';
+  $('status').textContent = t('stopped');
   $('error').textContent = text;
   $('error').hidden = false;
   $('start').hidden = true;
@@ -124,7 +128,7 @@ function layout() {
 
 async function start() {
   $('start').disabled = true;
-  $('status').textContent = 'Starting…';
+  $('status').textContent = t('starting');
   try {
     if (!createGame) {
       try {
@@ -133,9 +137,8 @@ async function start() {
         const on = await fetch('platforms.json', { cache: 'no-cache' })
           .then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
         throw new Error(on.web === false
-          ? 'Playing in the browser is disabled on this site for now.'
-          : `This site has no player for ${GAME.name} in the browser yet (player/${GAME.web}.js is missing). `
-            + 'It comes with the next build of the site.');
+          ? t('web_off')
+          : t('no_player', { name: GAME.name, file: `${GAME.web}.js` }));
       }
     }
     const [code, fonts] = await Promise.all([
@@ -150,7 +153,9 @@ async function start() {
     const save = () => {
       saving = saving.then(() => new Promise((resolve) => {
         module.FS.syncfs(false, (err) => {
-          $('saved').textContent = err ? `Not saved: ${err}` : `Saved ${new Date().toLocaleTimeString()}`;
+          $('saved').textContent = err
+            ? t('not_saved', { err })
+            : t('saved_at', { time: new Date().toLocaleTimeString(LANG) });
           resolve();
         });
       }));
@@ -204,7 +209,7 @@ async function start() {
   } catch (e) {
     if (e && e.name === 'ExitStatus') {
       $('overlay').hidden = false;
-      $('status').textContent = 'The game has ended.';
+      $('status').textContent = t('ended');
       $('start').hidden = true;
       $('convert').hidden = true;
       return;
@@ -217,12 +222,11 @@ async function start() {
  * different code; the installer is not needed for that. */
 function updateCode() {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL(`./worker.js?lang=${LANG}`, import.meta.url), { type: 'module' });
     worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress' && m.stage === 'compile' && m.total) {
-        $('status').textContent = `Updating the game code for this version of the player… `
-          + `${Math.floor((100 * m.done) / m.total)} %`;
+        $('status').textContent = t('updating', { pct: Math.floor((100 * m.done) / m.total) });
       } else if (m.type === 'done') {
         worker.terminate();
         resolve(m.updated);
@@ -237,7 +241,7 @@ function updateCode() {
 }
 
 const prefs = loadPrefs();
-document.title = `${GAME.name} Player`;
+document.title = t('player_title', { name: GAME.name });
 $('title').textContent = GAME.full || GAME.name;
 $('convert').href = `./?game=${GAME.id}`;
 $('back').href = `./?game=${GAME.id}`;
@@ -262,8 +266,7 @@ async function main() {
   $('start').addEventListener('click', start);
 
   if (!canPlay()) {
-    $('status').textContent = 'This browser cannot run the game: it needs WebAssembly stack switching (JSPI), '
-      + 'which current versions of Chrome, Edge and Firefox have.';
+    $('status').textContent = t('cannot_run');
     return;
   }
   let stored = true;
@@ -275,21 +278,22 @@ async function main() {
   try {
     if (stored) await updateCode();
   } catch (e) {
-    fail(`Cannot update the game code: ${e.message}. Convert the game again on the converter page.`);
+    fail(t('cannot_update', { err: e.message }));
     $('convert').hidden = false;
-    $('convert').textContent = 'Convert again';
+    $('convert').textContent = t('convert_again');
     return;
   }
   try {
     game = await findGame();
   } catch (_) {
-    $('status').textContent = 'The game is not in this browser yet. Convert your installer for '
-      + '"Browser" on the converter page first.';
+    $('status').textContent = t('not_converted');
     $('convert').hidden = false;
     return;
   }
   $('title').textContent = game.info.title;
-  $('status').textContent = `${game.info.release}, converted on ${new Date(game.info.converted).toLocaleDateString()}.`;
+  $('status').textContent = t('converted_on', {
+    release: game.info.release, when: new Date(game.info.converted).toLocaleDateString(LANG),
+  });
   $('start').hidden = false;
   // Not awaited: Firefox asks the user, who may not answer.
   navigator.storage?.persist?.().catch(() => {});
