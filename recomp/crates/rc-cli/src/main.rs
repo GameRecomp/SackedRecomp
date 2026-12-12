@@ -65,7 +65,8 @@ USAGE:
                                             download the game's medium in that language
                                             (sacked: de, en, hu, pl, nl, ru; crazyschool: de,
                                             ru, pl) from archive.org into DIR (default: the
-                                            current folder), checked by its SHA-256
+                                            current folder), checked by its SHA-256; first shows
+                                            a notice to accept by typing \"yes\"
     recomp convert --download GAME --language LANGUAGE [--dest DIR] ...
                                             the same, then convert it (with --system: the
                                             converter's way, else the build's)

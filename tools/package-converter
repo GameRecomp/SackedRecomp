@@ -54,7 +54,8 @@ SackedRecomp converter $(tools/version)
 
 Turns Sacked (Gefeuert!) or Crazy School into a build for a system, as
 the converter page does in a browser. It downloads the game from
-archive.org (--download), or takes a CD image or installer you have:
+archive.org (--download; it shows a notice first, to accept by typing
+yes), or takes a CD image or installer you have:
 
 $games
 It builds for: ${systems% }

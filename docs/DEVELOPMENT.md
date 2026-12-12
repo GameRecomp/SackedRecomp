@@ -23,7 +23,8 @@ for a window and sound. A full build of every release compiles about 250 MB of g
 cargo build --release --manifest-path recomp/Cargo.toml
 cargo test --manifest-path recomp/Cargo.toml
 
-# The games' media from archive.org (any language: sacked de en hu pl nl ru, crazyschool de ru pl)
+# The games' media from archive.org (any language: sacked de en hu pl nl ru, crazyschool de ru pl);
+# recomp shows the converter page's notice first and waits for a typed "yes"
 recomp/target/release/recomp download --dest orig sacked de
 recomp/target/release/recomp download --dest orig crazyschool de
 
